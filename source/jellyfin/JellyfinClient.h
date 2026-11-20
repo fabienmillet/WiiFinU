@@ -652,6 +652,7 @@ public:
     static const int VIDEO_QUALITY_COUNT = 4;
     static const char* videoQualityName(int q);
     int videoBitrate() const;      // bits/s for effectiveQuality()
+    int audioBitrate() const;      // bits/s asked for a converted video's sound
     static int qualityBitrate(int q);   // bits/s of a quality
     // The link measured at the first video of this run, kb/s (0: not yet),
     // and the quality it holds the setting to.

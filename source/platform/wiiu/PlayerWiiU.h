@@ -21,5 +21,8 @@ int  hd();
 /* what playback asks for now: the size (the setting on the TV, 480p on
  * the GamePad), and whether as H.264 */
 int  hdNow();
+/* the link to the server as measured (kb/s, 0: not yet): HD only when it
+ * carries HD's lowest bitrate */
+void setLinkKbps(int kbps);
 bool h264Now();
 }

@@ -2548,7 +2548,28 @@ int JellyfinClient::videoBitrate() const {
      * 4), so High stops at 3.5 to leave headroom on real hardware; Max (5)
      * is for wired adapters and sharp sources, at the risk of stutter.
      * Playback steps down on its own when the link can't keep up. */
-    return qualityBitrate(effectiveQuality());
+    int b = qualityBitrate(effectiveQuality());
+#ifdef __WIIU__
+    /* below the lowest step: what the link carries, with 30 % to spare (a
+     * remote server over Wi-Fi measured 0.5 Mb/s: 1 Mb/s asked made 20 s
+     * of picture, then 30 s of loading, over and over) */
+    if (linkKbps > 0) {
+        int fit = linkKbps * 1000 * 10 / 13 - audioBitrate();
+        if (fit < 250000) fit = 250000;
+        if (b > fit) b = fit;
+    }
+#endif
+    return b;
+}
+
+int JellyfinClient::audioBitrate() const {
+#ifdef __WIIU__
+    return linkKbps > 0 && linkKbps < 1500 ? 96000 : 160000;
+#elif defined(__3DS__)
+    return 96000;
+#else
+    return 128000;
+#endif
 }
 
 int JellyfinClient::qualityBitrate(int q) {
@@ -2602,6 +2623,9 @@ void JellyfinClient::measureLink(const std::string& serverUrl, const JellyfinAut
     if (ms < 5) { ms = msBig; bytes = (double)big.size(); }   /* too close to tell: the plain rate */
     double kbps = bytes * 8.0 / (double)(ms > 0 ? ms : 1);
     linkKbps = (int)kbps;
+#ifdef __WIIU__
+    PlayerWiiU::setLinkKbps(linkKbps);   /* HD as the link allows, before the steps below */
+#endif
     int cap = VIDEO_QUALITY_COUNT - 1;
     while (cap > 0 && (qualityBitrate(cap) + 128000) / 1000.0 * 1.3 > kbps) --cap;
     linkCap = cap;
@@ -2997,16 +3021,16 @@ bool JellyfinClient::getTranscodingUrl(const std::string& serverUrl,
     /* the 3DS's top screen: 400x240 */
     #define WIIFIN_MAX_W "400"
     #define WIIFIN_MAX_H "240"
-    static const int AUDIO_BPS = 96000;
+    const int AUDIO_BPS = audioBitrate();
 #elif defined(__WIIU__)
     /* the Wii U: 480 lines, 16:9 (the GamePad's own size) */
     #define WIIFIN_MAX_W "854"
     #define WIIFIN_MAX_H "480"
-    static const int AUDIO_BPS = 160000;
+    const int AUDIO_BPS = audioBitrate();
 #else
     #define WIIFIN_MAX_W "640"
     #define WIIFIN_MAX_H "480"
-    static const int AUDIO_BPS = 128000;
+    const int AUDIO_BPS = audioBitrate();
 #endif
     static const char* codecProfiles =
         "[{\"Type\":\"Video\",\"Codec\":\"mpeg4\",\"Conditions\":["

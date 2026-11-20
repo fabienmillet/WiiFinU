@@ -97,7 +97,10 @@ volatile bool s_quit = false;          /* stop everything (request_stop) */
 
 /* ---- HTTP(S) ------------------------------------------------------------- */
 
-const int READ_TIMEOUT_S = 30;
+/* a read's wait; longer for a response's first bytes: a server starting a
+ * heavy conversion (HEVC at 1440p, a modest server) took 28 s to answer */
+const int READ_TIMEOUT_S = 30, FIRST_BYTES_TIMEOUT_S = 75;
+volatile int s_readTimeoutS = READ_TIMEOUT_S;
 
 struct Conn {
     s32  sock = -1;
@@ -128,7 +131,7 @@ int bioSend(void* ctx, const unsigned char* buf, size_t len)
     s32 sock = *(s32*)ctx;
     int r = net_write(sock, (void*)buf, (u32)len);
     if (r == -EAGAIN || r == -EWOULDBLOCK) {
-        if (!waitSock(sock, true, READ_TIMEOUT_S)) return MBEDTLS_ERR_NET_SEND_FAILED;
+        if (!waitSock(sock, true, s_readTimeoutS)) return MBEDTLS_ERR_NET_SEND_FAILED;
         return MBEDTLS_ERR_SSL_WANT_WRITE;
     }
     return r < 0 ? MBEDTLS_ERR_NET_SEND_FAILED : r;
@@ -137,7 +140,7 @@ int bioSend(void* ctx, const unsigned char* buf, size_t len)
 int bioRecv(void* ctx, unsigned char* buf, size_t len)
 {
     s32 sock = *(s32*)ctx;
-    if (!waitSock(sock, false, READ_TIMEOUT_S)) return MBEDTLS_ERR_NET_RECV_FAILED;
+    if (!waitSock(sock, false, s_readTimeoutS)) return MBEDTLS_ERR_NET_RECV_FAILED;
     int r = net_read(sock, buf, (u32)len);
     if (r == -EAGAIN || r == -EWOULDBLOCK) return MBEDTLS_ERR_SSL_WANT_READ;
     return r < 0 ? MBEDTLS_ERR_NET_RECV_FAILED : r;
@@ -385,7 +388,9 @@ int httpOpen(Http* st, const std::string& url0, long long from)
     for (int hop = 0; hop < 5; ++hop) {
         st->chunked = false; st->remaining = -1; st->done = false;
         st->state = Chunk::Size; st->chunkLeft = 0; st->sawDigit = false;
+        s_readTimeoutS = FIRST_BYTES_TIMEOUT_S;
         int status = request(st, url, headers, from);
+        s_readTimeoutS = READ_TIMEOUT_S;
         if (status == 0) return 0;
         if (status >= 300 && status < 400) {
             std::string loc = headerValue(headers, "location");
@@ -1498,8 +1503,17 @@ namespace { int s_hd = PlayerWiiU::HD_720; }
 void PlayerWiiU::setHd(int hd) { s_hd = hd < HD_OFF ? HD_OFF : hd > HD_1080 ? HD_1080 : hd; }
 bool PlayerWiiU::h264Now() { return !s_hwBroken; }
 int  PlayerWiiU::hd() { return s_hd; }
+static int s_linkKbps = 0;
+void PlayerWiiU::setLinkKbps(int kbps) { s_linkKbps = kbps; }
 int  PlayerWiiU::hdNow()
 {
     if (s_hwBroken || GfxWiiU::mode() != GfxWiiU::Mode::Remote) return HD_OFF;
-    return s_hd;
+    int hd = s_hd;
+    /* HD's lowest bitrate (JellyfinClient::qualityBitrate) with sound and
+     * 30 % to spare, else a step down: a slow link gets a picture it can carry */
+    if (s_linkKbps > 0) {
+        if (hd == HD_1080 && s_linkKbps < (3000 + 160) * 13 / 10) hd = HD_720;
+        if (hd == HD_720 && s_linkKbps < (2000 + 160) * 13 / 10) hd = HD_OFF;
+    }
+    return hd;
 }
