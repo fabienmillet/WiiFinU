@@ -136,6 +136,8 @@ void scan()
     if (VPADRead(VPAD_CHAN_0, &vs, 1, &ve) > 0 && ve == VPAD_READ_SUCCESS) {
         s_lastVs = vs; s_haveVs = true;
         s_rawVpad = vs; s_rawVpadOk = true;
+        /* the system keyboard wants the touch point in screen pixels */
+        VPADGetTPCalibratedPoint(VPAD_CHAN_0, &s_rawVpad.tpNormal, &vs.tpNormal);
     }
     else if (s_haveVs && ve == VPAD_READ_NO_SAMPLES) {
         /* nothing new: held as it was, nothing pressed or let go again */
