@@ -1080,6 +1080,26 @@ void GRRLIB_Render(void)
         WHBGfxFinishRenderDRC();
     }
     WHBGfxFinishRender();
+    {   /* (the log) every 5 s: frames shown, those after a gap (a 60 Hz
+         * refresh missed), the longest gap */
+        static OSTime t0 = 0, last = 0;
+        static unsigned n = 0, late = 0;
+        static uint32_t worst = 0;
+        const OSTime now = OSGetSystemTime();
+        if (last) {
+            const uint32_t gap = (uint32_t)OSTicksToMicroseconds(now - last);
+            if (gap > worst) worst = gap;
+            if (gap > 20000) ++late;
+        }
+        if (!t0) t0 = now;
+        last = now;
+        ++n;
+        const uint32_t span = (uint32_t)OSTicksToMilliseconds(now - t0);
+        if (span >= 5000) {
+            SYS_Report("[FRAMES] %u frames in %u ms, %u late, worst %u ms\n", n, span, late, worst / 1000);
+            t0 = now; n = 0; late = 0; worst = 0;
+        }
+    }
     s_inFrame = false;
     s_padRecorded = false;
     ++s_frames;

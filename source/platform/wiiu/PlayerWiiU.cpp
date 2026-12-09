@@ -750,6 +750,7 @@ bool videoAlloc(int w, int h)
 
 /* the picture into a pair the screen isn't using, then shown */
 unsigned s_shown = 0;   /* pictures shown (wiifin_video_frames) */
+unsigned s_drawn = 0;   /* pictures the screen really drew: a new one in a frame */
 unsigned s_skipped = 0; /* decoded too late, not shown */
 /* CPU time decoding, for the log: how much of the CPU playback takes */
 u64 s_vTicks = 0, s_aTicks = 0;
@@ -1273,9 +1274,9 @@ void playMain()
                     const u64 tk = ticksNow();
                     const double span = lastTick ? (double)(tk - lastTick) : 0;
                     SYS_Report("[PlayerWiiU] at %.1f s, audio %.2f s (%d frames queued), cache %.0f KB, "
-                               "%u pictures, %u late, %u waiting, CPU video %.0f%% audio %.0f%%\n",
+                               "%u pictures, %u drawn, %u late, %u waiting, CPU video %.0f%% audio %.0f%%\n",
                                picPts, audioClock(), audioQueuedFrames(),
-                               ringFill() / 1024.0, s_shown, s_skipped, (unsigned)vq.size(),
+                               ringFill() / 1024.0, s_shown, s_drawn, s_skipped, (unsigned)vq.size(),
                                span > 0 ? 100.0 * s_vTicks / span : 0.0, span > 0 ? 100.0 * s_aTicks / span : 0.0);
                     lastLog = t;
                     lastTick = tk;
@@ -1463,6 +1464,10 @@ bool VideoSurface::draw()
         else if (s_hwY) { y = s_hwY; uv = s_hwUV; }
     }
     if (!y || !uv) return false;
+    {   /* (the log) a picture the screen had not drawn yet */
+        static const TexWiiU* last = nullptr;
+        if (y != last) { last = y; ++s_drawn; }
+    }
     const float L = Ui::screenLeft(), R = Ui::screenRight(), SW = R - L, SH = 480.0f;
     const bool wider = s_aspect > SW / SH;
     const bool fill = s_zoom == VideoSurface::Zoom::Fill;
